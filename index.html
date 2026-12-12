@@ -33,7 +33,8 @@ text{font-family:Georgia,"Times New Roman",serif}
 <div class="bar">
 <label>Titre <input type="text" id="title" value="Châtaigneraie"></label>
 <label>Largeur (m) <input type="number" id="W" value="31"></label>
-<label>Longueur (m) <input type="number" id="H" value="64"></label>
+<label>Longueur (m) <input type="number" id="H" value="71"></label>
+<label>Nord (°) <input type="number" id="A" value="22"></label>
 <label>Papier <select id="paper"><option>A3</option><option>A4</option></select></label>
 <button id="dl" type="button">Télécharger .tsv</button><button id="cp" type="button">Copier le tableau</button><button id="pdf" type="button">Générer le PDF</button>
 <span id="msg"></span>
@@ -90,7 +91,7 @@ function label(t,F){
 const place=t=>t.g.setAttribute("transform",`translate(${t.x} ${t.y})`);
 function draw(){
   if(!trees.length){svg.setAttribute("viewBox","0 0 100 30");svg.innerHTML='<text x="50" y="16" text-anchor="middle" font-size="3" fill="#555">Charge ton tableau (fichier, collage ou URL) pour afficher le plan</text>';return}
-  const W=+$("W").value||31,H=+$("H").value||64,F=.52,lx=W+3;
+  const W=+$("W").value||31,H=+$("H").value||71,F=.52,lx=W+3;
   svg.setAttribute("viewBox",`-9 -3 ${W+31} ${H+9}`);
   const sp=[],col={};let pi=0;
   trees.forEach(t=>{t.grp=0;if(!col[t.s]){sp.push(t.s);col[t.s]=COL[t.s]||PAL[pi++%PAL.length]}});
@@ -110,7 +111,7 @@ function draw(){
   let y=8;sp.forEach(s=>{const n=trees.filter(t=>t.s==s),mass=n.some(t=>/pieds/i.test(t.rem));
     l+=`<circle cx="${lx+.8}" cy="${y}" r=".7" fill="${col[s]}" stroke="#222" stroke-width=".1"/><text x="${lx+2.2}" y="${y+.3}" font-size=".9" fill="#222">${esc(s)} (${mass?"massif":n.length})</text>`;y+=2});
   l+=`<circle cx="${lx+.8}" cy="${y+.4}" r=".7" fill="#fff" stroke="#222" stroke-width=".13" stroke-dasharray=".3 .22"/><text x="${lx+2.2}" y="${y+.7}" font-size=".9" fill="#222">Contour pointillé : planté en 2026</text>`;
-  l+=`<g transform="translate(${W+12} ${(.73*H).toFixed(1)})"><line x1="0" y1="4" x2="0" y2="-3" stroke="#222" stroke-width=".2"/><path d="M0 -4.2 L-1 -2.4 L1 -2.4Z" fill="#222"/><text y="-5" text-anchor="middle" font-size="1.2" font-weight="700" fill="#222">N</text></g>`;
+  l+=`<g transform="translate(${W+12} ${(.73*H).toFixed(1)}) rotate(${+$("A").value||0})"><line x1="0" y1="4" x2="0" y2="-3" stroke="#222" stroke-width=".2"/><path d="M0 -4.2 L-1 -2.4 L1 -2.4Z" fill="#222"/><text y="-5" text-anchor="middle" font-size="1.2" font-weight="700" fill="#222">N</text></g>`;
   l+=`<line x1="${lx}" y1="${H+4}" x2="${lx+10}" y2="${H+4}" stroke="#222" stroke-width=".25"/><line x1="${lx}" y1="${H+3.5}" x2="${lx}" y2="${H+4.5}" stroke="#222" stroke-width=".2"/><line x1="${lx+10}" y1="${H+3.5}" x2="${lx+10}" y2="${H+4.5}" stroke="#222" stroke-width=".2"/><text x="${lx+5}" y="${H+3}" text-anchor="middle" font-size=".9" fill="#222">10 m</text>`;
   const lg=document.createElementNS(NS,"g");lg.innerHTML=l;svg.appendChild(lg)}
 
@@ -127,7 +128,7 @@ $("file").onchange=async e=>{const f=e.target.files[0];if(f)setTable(await f.tex
 $("paste").onclick=()=>{$("pasteBox").hidden=!$("pasteBox").hidden};
 $("ok").onclick=()=>{setTable($("ta").value);$("pasteBox").hidden=true};
 $("load").onclick=()=>{const u=$("url").value.trim();if(!u)return;fetch(u).then(r=>r.text()).then(setTable).catch(()=>msg("Impossible de charger cette URL (la feuille doit être publiée sur le web)."))};
-["W","H","title"].forEach(i=>$(i).oninput=draw);
+["W","H","A","title"].forEach(i=>$(i).oninput=draw);
 $("dl").onclick=()=>{if(!trees.length)return;const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([tsv()],{type:"text/tab-separated-values;charset=utf-8"}));a.download="arbres.tsv";a.click()};
 $("cp").onclick=()=>{if(!trees.length)return;navigator.clipboard.writeText(tsv()).then(()=>msg("Tableau copié : colle-le dans Google Sheets.")).catch(()=>{$("ta").value=tsv();$("pasteBox").hidden=false;$("ta").select();msg("Copie ce texte à la main.")})};
 $("pdf").onclick=()=>{$("pg").textContent=`@page{size:${$("paper").value} portrait;margin:8mm}`;window.print()};
