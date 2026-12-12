@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Plan du verger</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style id="pg">@page{size:A3 portrait;margin:8mm}</style>
+<style>
+:root{--bg:#f3f1ea;--fg:#23251f;--bar:#e4e1d5}
+@media (prefers-color-scheme: dark){:root{--bg:#1d1f1a;--fg:#ecebe3;--bar:#2e3029}}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.4 Georgia,"Times New Roman",serif}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 14px;background:var(--bar);border-bottom:1px solid #0002}
+.bar label{display:flex;gap:4px;align-items:center;font-size:13px}
+input,select,button,textarea{font:inherit;color:inherit}
+input[type=number]{width:4.5em}
+input[type=text]{width:13em}
+button{padding:6px 12px;border:1px solid currentColor;border-radius:6px;background:transparent;cursor:pointer}
+textarea{width:100%;box-sizing:border-box;background:#fff;color:#222;font:12px monospace}
+.sheet{max-width:900px;margin:12px auto;padding:10px;background:#fff;color:#222}
+svg{display:block;width:100%;height:auto;user-select:none;-webkit-user-select:none}
+.t{cursor:grab;touch-action:none}
+text{font-family:Georgia,"Times New Roman",serif}
+@media print{.bar,#pasteBox{display:none}body{background:#fff}.sheet{margin:0;padding:0;max-width:none}}
+</style>
+</head>
+<body>
+<div class="bar">
+<input type="file" id="file" accept=".tsv,.csv,.txt">
+<button id="paste" type="button">Coller un tableau</button>
+<input type="text" id="url" placeholder="URL de la feuille publiée (TSV ou CSV)"><button id="load" type="button">Charger</button>
+</div>
+<div class="bar" id="pasteBox" hidden><textarea id="ta" rows="5" placeholder="Colle ici le tableau copié depuis Google Sheets"></textarea><button id="ok" type="button">Afficher le plan</button></div>
+<div class="bar">
+<label>Titre <input type="text" id="title" value="Châtaigneraie"></label>
+<label>Largeur (m) <input type="number" id="W" value="31"></label>
+<label>Longueur (m) <input type="number" id="H" value="64"></label>
+<label>Papier <select id="paper"><option>A3</option><option>A4</option></select></label>
+<button id="dl" type="button">Télécharger .tsv</button><button id="cp" type="button">Copier le tableau</button><button id="pdf" type="button">Générer le PDF</button>
+<span id="msg"></span>
+</div>
+<div class="sheet"><svg id="m" viewBox="0 0 100 30" xmlns="http://www.w3.org/2000/svg"></svg></div>
+<script>
+const NS="http://www.w3.org/2000/svg",svg=document.getElementById("m"),$=i=>document.getElementById(i);
+const COL={"Châtaignier":"#6B3E1D","Noyer":"#00897B","Chêne":"#2E7D32","Noisetier":"#D9A441","Asiminier":"#8E24AA","Plaqueminier":"#F57C00","Cognassier":"#B7C92A","Figuier":"#AD1457","Pommier":"#E53935","Groseilliers et cassissiers":"#1E3A8A"};
+const PAL=["#0288D1","#C2185B","#5D4037","#455A64","#FF7043","#7CB342"],LARGE=["Châtaignier","Noyer","Chêne"];
+let hdr=[],trees=[];const C={};
+const msg=t=>$("msg").textContent=t,num=s=>parseFloat(String(s||"").replace(",",".")),esc=s=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;");
+const fmt=n=>String(Math.round(n*10)/10).replace(".",",");
+
+function parse(txt){
+  const l=txt.split(/\r?\n/)[0],d=l.includes("\t")?"\t":l.split(";").length>l.split(",").length?";":",";
+  const out=[];let r=[],c="",q=false;
+  for(let i=0;i<txt.length;i++){const ch=txt[i];
+    if(q){if(ch=='"'){if(txt[i+1]=='"'){c+='"';i++}else q=false}else c+=ch}
+    else if(ch=='"')q=true;
+    else if(ch==d){r.push(c);c=""}
+    else if(ch=="\n"||ch=="\r"){if(ch=="\r"&&txt[i+1]=="\n")i++;r.push(c);c="";out.push(r);r=[]}
+    else c+=ch}
+  r.push(c);out.push(r);return out}
+
+function setTable(txt){
+  const a=parse(txt).filter(r=>r.some(x=>x.trim()));
+  if(a.length<2){msg("Tableau vide.");return}
+  hdr=a[0].map(h=>h.trim());
+  const f=p=>hdr.findIndex(h=>h.toLowerCase().startsWith(p));
+  Object.assign(C,{code:f("coord"),x:f("x"),y:f("y"),s:f("esp"),v:f("vari"),a:f("ann"),r:f("rem")});
+  if([C.code,C.x,C.y,C.s].some(i=>i<0)){msg("Colonnes attendues : Coordonnée, X (m), Y (m), Espèce, Variété…");return}
+  const cnt={};
+  trees=a.slice(1).filter(r=>(r[C.code]||"").trim()).map(r=>{
+    const g=i=>i<0?"":(r[i]||"").trim(),code=g(C.code),pre=code.split("-")[0],s=g(C.s);
+    let v=g(C.v);if(v=="Non identifié")v="";
+    const k=cnt[pre]=(cnt[pre]||0)+1;let x=num(r[C.x]),y=num(r[C.y]);
+    if(isNaN(x)||isNaN(y)){const n=parseInt(pre.slice(1))||1;if(pre[0]=="L"){x=2+1.1*(k-1);y=4+56*(n-1)}else{x=2+7*(n-1);y=11+4*(k-1)}}
+    const rad=s=="Noisetier"?.5:/groseill/i.test(s)?1.8:LARGE.includes(s)?1.9:1.2;
+    return{code,pre,s,v,yr:g(C.a),rem:g(C.r),x,y,r:rad,raw:r}});
+  msg(trees.length+" arbres chargés.");save();draw()}
+
+function tsv(){return[hdr.join("\t"),...trees.map(t=>{const r=t.raw.slice();while(r.length<hdr.length)r.push("");r[C.x]=fmt(t.x);r[C.y]=fmt(t.y);return r.map(c=>String(c).replace(/[\t\r\n]+/g," ")).join("\t")})].join("\n")+"\n"}
+function save(){try{localStorage.setItem("verger-v1",tsv())}catch(e){}}
+
+function label(t,F){
+  if(t.grp)return"";
+  const side=t.r<1?0:t.pre[0]=="L"?2:t.x<3?-1:1;let s=t.v||t.s;
+  let ln=[s];if(s.length>12&&s.includes(" ")){const m=s.length/2;let b=-1,d=99;for(let i=0;i<s.length;i++)if(s[i]==" "&&Math.abs(i-m)<d){d=Math.abs(i-m);b=i}ln=[s.slice(0,b),s.slice(b+1)]}
+  if(side==0)return`<text transform="rotate(-90)" x="${t.r+.4}" y="${F*.35}" font-size="${F}" fill="#222">${esc(s)}</text>`;
+  if(side==2)return`<text text-anchor="middle" font-size="${F}" fill="#222">${ln.map((l,i)=>`<tspan x="0" y="${t.r+.85+i*.62}">${esc(l)}</tspan>`).join("")}</text>`;
+  const x=side*(t.r+.3);
+  return`<text text-anchor="${side<0?"end":"start"}" font-size="${F}" fill="#222">${ln.map((l,i)=>`<tspan x="${x}" y="${.18-(ln.length-1)*.31+i*.62}">${esc(l)}</tspan>`).join("")}</text>`}
+
+const place=t=>t.g.setAttribute("transform",`translate(${t.x} ${t.y})`);
+function draw(){
+  if(!trees.length){svg.setAttribute("viewBox","0 0 100 30");svg.innerHTML='<text x="50" y="16" text-anchor="middle" font-size="3" fill="#555">Charge ton tableau (fichier, collage ou URL) pour afficher le plan</text>';return}
+  const W=+$("W").value||31,H=+$("H").value||64,F=.52,lx=W+3;
+  svg.setAttribute("viewBox",`-9 -3 ${W+31} ${H+9}`);
+  const sp=[],col={};let pi=0;
+  trees.forEach(t=>{t.grp=0;if(!col[t.s]){sp.push(t.s);col[t.s]=COL[t.s]||PAL[pi++%PAL.length]}});
+  const G={};trees.forEach(t=>(G[t.pre]=G[t.pre]||[]).push(t));
+  let h=`<rect x="0" y="0" width="${W}" height="${H}" rx=".6" fill="#eef3e2" stroke="#6b7a4f" stroke-width=".15"/>`;
+  for(const p in G){const a=G[p],m=k=>a.reduce((s,t)=>s+t[k],0)/a.length;
+    if(p[0]=="R"){const x=m("x").toFixed(1);h+=`<line x1="${x}" y1="6" x2="${x}" y2="${H-6}" stroke="#b9c3a3" stroke-width=".1" stroke-dasharray=".4 .4"/><text x="${x}" y="${H-.4}" text-anchor="middle" font-size=".8" font-weight="700" fill="#4d5a37">${esc(p)}</text>`}
+    else{const y=m("y").toFixed(1);h+=`<line x1="1" y1="${y}" x2="${W-1}" y2="${y}" stroke="#b9c3a3" stroke-width=".1" stroke-dasharray=".4 .4"/><text x="-.6" y="${+y+.25}" text-anchor="end" font-size=".8" font-weight="700" fill="#4d5a37">${esc(p)}</text>`}
+    for(let i=0;i<a.length;){let j=i;while(j<a.length&&a[j].r<1&&a[j].v&&a[j].v==a[i].v)j++;
+      if(j-i>=5){const b=a.slice(i,j);b.forEach(t=>t.grp=1);h+=`<text x="${(b.reduce((s,t)=>s+t.x,0)/b.length).toFixed(1)}" y="${(Math.min(...b.map(t=>t.y))-1.7).toFixed(1)}" text-anchor="middle" font-size="${F}" fill="#222">${esc(b[0].v)}</text>`;i=j}else i=Math.max(j,i+1)}}
+  svg.innerHTML=h;
+  trees.forEach(t=>{const g=document.createElementNS(NS,"g");g.setAttribute("class","t");g._t=t;t.g=g;
+    g.innerHTML=`<circle r="${Math.max(t.r,.6)+.15}" fill="transparent"/><circle r="${t.r}" fill="${col[t.s]}" stroke="#222" stroke-width=".13"${t.yr=="2026"?` stroke-dasharray=".3 .22"`:""}/>${label(t,F)}`;
+    svg.appendChild(g);place(t)});
+  const d=new Date().toLocaleDateString("fr-BE",{month:"long",year:"numeric"});
+  let l=`<text x="${lx}" y="1.9" font-size="2" font-weight="700" fill="#222">${esc($("title").value)}</text><text x="${lx}" y="3.5" font-size=".85" fill="#444">Plan des plantations, ${d}</text><text x="${lx}" y="4.7" font-size=".85" fill="#444">${trees.length} arbres</text>`;
+  let y=8;sp.forEach(s=>{const n=trees.filter(t=>t.s==s),mass=n.some(t=>/pieds/i.test(t.rem));
+    l+=`<circle cx="${lx+.8}" cy="${y}" r=".7" fill="${col[s]}" stroke="#222" stroke-width=".1"/><text x="${lx+2.2}" y="${y+.3}" font-size=".9" fill="#222">${esc(s)} (${mass?"massif":n.length})</text>`;y+=2});
+  l+=`<circle cx="${lx+.8}" cy="${y+.4}" r=".7" fill="#fff" stroke="#222" stroke-width=".13" stroke-dasharray=".3 .22"/><text x="${lx+2.2}" y="${y+.7}" font-size=".9" fill="#222">Contour pointillé : planté en 2026</text>`;
+  l+=`<g transform="translate(${W+12} ${(.73*H).toFixed(1)})"><line x1="0" y1="4" x2="0" y2="-3" stroke="#222" stroke-width=".2"/><path d="M0 -4.2 L-1 -2.4 L1 -2.4Z" fill="#222"/><text y="-5" text-anchor="middle" font-size="1.2" font-weight="700" fill="#222">N</text></g>`;
+  l+=`<line x1="${lx}" y1="${H+4}" x2="${lx+10}" y2="${H+4}" stroke="#222" stroke-width=".25"/><line x1="${lx}" y1="${H+3.5}" x2="${lx}" y2="${H+4.5}" stroke="#222" stroke-width=".2"/><line x1="${lx+10}" y1="${H+3.5}" x2="${lx+10}" y2="${H+4.5}" stroke="#222" stroke-width=".2"/><text x="${lx+5}" y="${H+3}" text-anchor="middle" font-size=".9" fill="#222">10 m</text>`;
+  const lg=document.createElementNS(NS,"g");lg.innerHTML=l;svg.appendChild(lg)}
+
+// glisser-déposer
+let dr=null;
+const pt=e=>new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+svg.addEventListener("pointerdown",e=>{const el=e.target.closest(".t");if(!el)return;const t=el._t,p=pt(e);dr={t,dx:p.x-t.x,dy:p.y-t.y};el.setPointerCapture(e.pointerId);svg.appendChild(el);e.preventDefault()});
+svg.addEventListener("pointermove",e=>{if(!dr)return;const p=pt(e);dr.t.x=Math.round((p.x-dr.dx)*10)/10;dr.t.y=Math.round((p.y-dr.dy)*10)/10;place(dr.t)});
+const end=()=>{if(dr){dr=null;save()}};
+svg.addEventListener("pointerup",end);svg.addEventListener("pointercancel",end);
+
+// chargement et export
+$("file").onchange=async e=>{const f=e.target.files[0];if(f)setTable(await f.text())};
+$("paste").onclick=()=>{$("pasteBox").hidden=!$("pasteBox").hidden};
+$("ok").onclick=()=>{setTable($("ta").value);$("pasteBox").hidden=true};
+$("load").onclick=()=>{const u=$("url").value.trim();if(!u)return;fetch(u).then(r=>r.text()).then(setTable).catch(()=>msg("Impossible de charger cette URL (la feuille doit être publiée sur le web)."))};
+["W","H","title"].forEach(i=>$(i).oninput=draw);
+$("dl").onclick=()=>{if(!trees.length)return;const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([tsv()],{type:"text/tab-separated-values;charset=utf-8"}));a.download="arbres.tsv";a.click()};
+$("cp").onclick=()=>{if(!trees.length)return;navigator.clipboard.writeText(tsv()).then(()=>msg("Tableau copié : colle-le dans Google Sheets.")).catch(()=>{$("ta").value=tsv();$("pasteBox").hidden=false;$("ta").select();msg("Copie ce texte à la main.")})};
+$("pdf").onclick=()=>{$("pg").textContent=`@page{size:${$("paper").value} portrait;margin:8mm}`;window.print()};
+try{const s=localStorage.getItem("verger-v1");if(s)setTable(s);else draw()}catch(e){draw()}
+</script>
+</body>
+</html>
